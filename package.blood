@@ -1,0 +1,7 @@
+/// Pure-Blood raster to SVG and DXF contour vectorizer.
+Package {
+    name: "vtracer"
+    version: "0.1.0"
+    src: "src"
+    caps: []
+}

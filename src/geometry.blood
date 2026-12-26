@@ -1,0 +1,318 @@
+namespace vtracer
+
+/// A 2D floating-point coordinate in pixel space (Y grows downward).
+@derive(Copy, Eq)
+pub struct Point {
+    /// Horizontal coordinate.
+    pub x: f64
+    /// Vertical coordinate.
+    pub y: f64
+}
+
+/// An 8-bit sRGB color value.
+@derive(Copy, Eq, Show)
+pub struct Rgb {
+    /// Red channel (`0..=255`).
+    pub r: u8
+    /// Green channel (`0..=255`).
+    pub g: u8
+    /// Blue channel (`0..=255`).
+    pub b: u8
+}
+
+/// One segment in a closed curve fitted from a contour vertex loop.
+@derive(Copy)
+pub struct CubicSeg {
+    /// When `true`, emit a straight line segment to `p2` instead of a cubic curve.
+    pub is_line: bool
+    /// First cubic control point (unused when `is_line` is `true`).
+    pub c1: Point
+    /// Second cubic control point (unused when `is_line` is `true`).
+    pub c2: Point
+    /// End vertex of the segment.
+    pub p2: Point
+}
+
+/// A single closed contour loop.
+///
+/// In Y-down coordinates, outer contours are clockwise (positive signed area)
+/// and holes are counter-clockwise (negative signed area).
+pub struct Contour {
+    /// Ordered vertices of the closed contour (start vertex is not repeated).
+    pub points: Vec<Point>
+    /// `true` when the contour represents an interior hole.
+    pub is_hole: bool
+}
+
+/// A colored compound shape composed of one or more closed contours.
+pub struct VectorPath {
+    /// Fill color for the path.
+    pub color: Rgb
+    /// Outer and hole contours rendered with `evenodd` fill rule.
+    pub contours: Vec<Contour>
+}
+
+/// Complete traced vector document ready for SVG or DXF export.
+pub struct VectorImage {
+    /// Source image width in pixels.
+    pub width: u64
+    /// Source image height in pixels.
+    pub height: u64
+    /// Physical scale in millimeters per pixel for DXF output.
+    pub scale_mm_per_px: f64
+    /// Whether smooth cubic Bezier curves should be emitted.
+    pub smooth_curves: bool
+    /// Traced colored paths.
+    pub paths: Vec<VectorPath>
+}
+
+/// Range entry for iterative stack-based Ramer-Douglas-Peucker simplification.
+@derive(Copy)
+priv struct IndexRange {
+    lo: u64
+    hi: u64
+}
+
+/// Default cosine threshold below which a contour vertex is kept as a sharp corner.
+/// `0.5` corresponds to a 60-degree bend angle.
+pub const DEFAULT_CORNER_COS_THRESHOLD: f64 = 0.5
+
+/// Computes the signed shoelace area of a closed polygon in Y-down coordinates.
+///
+/// Positive values indicate clockwise winding (outer contour in Y-down);
+/// negative values indicate counter-clockwise winding (hole in Y-down).
+pub fn signed_area(pts: [Point]) -> f64 {
+    let n: u64 = pts.len()
+    if (n < 3) {
+        return 0.0
+    }
+    let acc: f64 = 0.0
+    for i in 0..n {
+        let j: u64 = if (i + 1 < n) { i + 1 } else { 0 }
+        let a: Point = pts[i]
+        let b: Point = pts[j]
+        acc += a.x * b.y - b.x * a.y
+    }
+    0.5 * acc
+}
+
+/// Returns the squared Euclidean distance between `a` and `b`.
+pub fn dist_sq(a: Point, b: Point) -> f64 {
+    let dx: f64 = a.x - b.x
+    let dy: f64 = a.y - b.y
+    dx * dx + dy * dy
+}
+
+/// Returns the squared perpendicular distance from point `p` to segment `a..b`.
+pub fn perp_distance_sq(p: Point, a: Point, b: Point) -> f64 {
+    let vx: f64 = b.x - a.x
+    let vy: f64 = b.y - a.y
+    let len_sq: f64 = vx * vx + vy * vy
+    if (len_sq <= 1e-24) {
+        return dist_sq(p, a)
+    }
+    let wx: f64 = p.x - a.x
+    let wy: f64 = p.y - a.y
+    let proj: f64 = (wx * vx + wy * vy) / len_sq
+    let t: f64 = std.f64.clamp(proj, 0.0, 1.0)
+    let cx: f64 = a.x + t * vx
+    let cy: f64 = a.y + t * vy
+    let dx: f64 = p.x - cx
+    let dy: f64 = p.y - cy
+    dx * dx + dy * dy
+}
+
+/// Runs iterative stack-based Ramer-Douglas-Peucker simplification on an open index chain
+/// referencing `pts` with modulo wrap-around at `n = pts.len()`.
+priv fn rdp_chain(pts: [Point], start_idx: u64, end_idx: u64, eps_sq: f64, mut keep: [u8]) {
+    let n: u64 = pts.len()
+    if (end_idx <= start_idx + 1) {
+        return
+    }
+    let stack: Vec<IndexRange> = []
+    stack.push(IndexRange { lo: start_idx, hi: end_idx })
+    while (!stack.is_empty()) {
+        let range: IndexRange = stack.pop() catch { NotFound { .. } => break }
+        let lo: u64 = range.lo
+        let hi: u64 = range.hi
+        if (hi <= lo + 1) {
+            continue
+        }
+        let a: Point = pts[lo % n]
+        let b: Point = pts[hi % n]
+        let best_d2: f64 = -1.0
+        let best_idx: u64 = lo
+        for i in (lo + 1)..hi {
+            let d2: f64 = perp_distance_sq(pts[i % n], a, b)
+            if (d2 > best_d2) {
+                best_d2 = d2
+                best_idx = i
+            }
+        }
+        if (best_d2 > eps_sq && best_idx > lo && best_idx < hi) {
+            keep[best_idx % n] = 1
+            if (best_idx > lo + 1) {
+                stack.push(IndexRange { lo: lo, hi: best_idx })
+            }
+            if (hi > best_idx + 1) {
+                stack.push(IndexRange { lo: best_idx, hi: hi })
+            }
+        }
+    }
+}
+
+/// Simplifies a closed contour using iterative stack-based Ramer-Douglas-Peucker.
+///
+/// Always splits the loop at the point farthest from vertex `0` so both halves
+/// are simplified symmetrically without risking stack overflow on large loops.
+pub fn simplify_closed_rdp(pts: [Point], epsilon: f64) -> Vec<Point> {
+    let cleaned: Vec<Point> = []
+    let raw_n: u64 = pts.len()
+    if (raw_n == 0) {
+        return cleaned
+    }
+    for i in 0..raw_n {
+        let p: Point = pts[i]
+        if (cleaned.is_empty()) {
+            cleaned.push(p)
+        } else {
+            let prev: Point = cleaned[cleaned.len() - 1]
+            if (dist_sq(prev, p) > 1e-18) {
+                cleaned.push(p)
+            }
+        }
+    }
+    if (cleaned.len() > 1 && dist_sq(cleaned[0], cleaned[cleaned.len() - 1]) <= 1e-18) {
+        let _ = cleaned.pop() catch { NotFound { .. } => cleaned[0] }
+    }
+    let n: u64 = cleaned.len()
+    if (n <= 3 || epsilon <= 0.0) {
+        return cleaned
+    }
+    let far_idx: u64 = 0
+    let far_d2: f64 = -1.0
+    let origin: Point = cleaned[0]
+    for i in 1..n {
+        let d2: f64 = dist_sq(origin, cleaned[i])
+        if (d2 > far_d2) {
+            far_d2 = d2
+            far_idx = i
+        }
+    }
+    if (far_idx == 0 || far_d2 <= 1e-18) {
+        let single: Vec<Point> = [origin]
+        return single
+    }
+    let keep: Vec<u8> = Vec.with_capacity<u8>(n)
+    for _ in 0..n {
+        keep.push(0)
+    }
+    keep[0] = 1
+    keep[far_idx] = 1
+    let eps_sq: f64 = epsilon * epsilon
+    rdp_chain(cleaned.view_of(), 0, far_idx, eps_sq, mut keep)
+    rdp_chain(cleaned.view_of(), far_idx, n, eps_sq, mut keep)
+    let out: Vec<Point> = []
+    for i in 0..n {
+        if (keep[i] != 0) {
+            out.push(cleaned[i])
+        }
+    }
+    out
+}
+
+/// Returns `true` when vertex `i` bends sharper than `corner_cos_threshold`.
+priv fn is_sharp_corner(pts: [Point], i: u64, corner_cos_threshold: f64) -> bool {
+    let n: u64 = pts.len()
+    let prev: Point = pts[(i + n - 1) % n]
+    let curr: Point = pts[i]
+    let next: Point = pts[(i + 1) % n]
+    let ix: f64 = curr.x - prev.x
+    let iy: f64 = curr.y - prev.y
+    let ox: f64 = next.x - curr.x
+    let oy: f64 = next.y - curr.y
+    let ilen: f64 = std.f64.sqrt(ix * ix + iy * iy)
+    let olen: f64 = std.f64.sqrt(ox * ox + oy * oy)
+    if (ilen <= 1e-12 || olen <= 1e-12) {
+        return true
+    }
+    let cos_angle: f64 = (ix * ox + iy * oy) / (ilen * olen)
+    cos_angle < corner_cos_threshold
+}
+
+/// Clamps tangent vector `(tx, ty)` so its length never exceeds `max_len`.
+priv fn clamp_tangent(tx: f64, ty: f64, max_len: f64) -> Point {
+    let len: f64 = std.f64.sqrt(tx * tx + ty * ty)
+    if (len > max_len && len > 1e-12) {
+        let s: f64 = max_len / len
+        return Point { x: tx * s, y: ty * s }
+    }
+    Point { x: tx, y: ty }
+}
+
+/// Fits a closed loop of cubic Bezier segments (Catmull-Rom tangents) to `pts`,
+/// preserving sharp corners where the turn cosine falls below `corner_cos_threshold`.
+pub fn fit_cubic_loop(pts: [Point], corner_cos_threshold: f64) -> Vec<CubicSeg> {
+    let segs: Vec<CubicSeg> = []
+    let n: u64 = pts.len()
+    if (n < 3) {
+        return segs
+    }
+    let corners: Vec<u8> = Vec.with_capacity<u8>(n)
+    for i in 0..n {
+        if (is_sharp_corner(pts, i, corner_cos_threshold)) {
+            corners.push(1)
+        } else {
+            corners.push(0)
+        }
+    }
+    for i in 0..n {
+        let i0: u64 = (i + n - 1) % n
+        let i1: u64 = i
+        let i2: u64 = (i + 1) % n
+        let i3: u64 = (i + 2) % n
+        let p0: Point = pts[i0]
+        let p1: Point = pts[i1]
+        let p2: Point = pts[i2]
+        let p3: Point = pts[i3]
+        let c1_corner: bool = corners[i1] != 0
+        let c2_corner: bool = corners[i2] != 0
+        if (c1_corner && c2_corner) {
+            segs.push(CubicSeg { is_line: true, c1: p1, c2: p2, p2: p2 })
+        } else {
+            let sx: f64 = p2.x - p1.x
+            let sy: f64 = p2.y - p1.y
+            let seg_len: f64 = std.f64.sqrt(sx * sx + sy * sy)
+            let max_tan: f64 = 0.5 * seg_len
+            let t1: Point = if (c1_corner) {
+                Point { x: sx / 3.0, y: sy / 3.0 }
+            } else {
+                clamp_tangent((p2.x - p0.x) / 6.0, (p2.y - p0.y) / 6.0, max_tan)
+            }
+            let t2: Point = if (c2_corner) {
+                Point { x: sx / 3.0, y: sy / 3.0 }
+            } else {
+                clamp_tangent((p3.x - p1.x) / 6.0, (p3.y - p1.y) / 6.0, max_tan)
+            }
+            segs.push(CubicSeg {
+                is_line: false,
+                c1: Point { x: p1.x + t1.x, y: p1.y + t1.y },
+                c2: Point { x: p2.x - t2.x, y: p2.y - t2.y },
+                p2: p2,
+            })
+        }
+    }
+    segs
+}
+
+/// Evaluates a cubic Bezier segment at parameter `t` in `[0, 1]`.
+pub fn eval_cubic(p0: Point, seg: CubicSeg, t: f64) -> Point {
+    let mt: f64 = 1.0 - t
+    let mt2: f64 = mt * mt
+    let mt3: f64 = mt2 * mt
+    let t2: f64 = t * t
+    let t3: f64 = t2 * t
+    let x: f64 = mt3 * p0.x + 3.0 * mt2 * t * seg.c1.x + 3.0 * mt * t2 * seg.c2.x + t3 * seg.p2.x
+    let y: f64 = mt3 * p0.y + 3.0 * mt2 * t * seg.c1.y + 3.0 * mt * t2 * seg.c2.y + t3 * seg.p2.y
+    Point { x: x, y: y }
+}

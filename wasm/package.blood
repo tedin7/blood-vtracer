@@ -1,0 +1,20 @@
+/// Exported WebAssembly and C ABI entry points over pure `vtracer`.
+Package {
+    name: "wasm_vtracer"
+    version: "0.1.0"
+    src: "."
+    caps: []
+    deps: [
+        Dep { name: "vtracer" }
+    ]
+    ffi: Ffi {
+        symbols: [
+            "alloc",
+            "dealloc",
+            "trace_rgba_to_svg",
+            "trace_rgba_to_dxf",
+            "blood_alloc",
+            "blood_free",
+        ]
+    }
+}

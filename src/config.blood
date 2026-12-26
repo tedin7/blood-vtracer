@@ -1,0 +1,125 @@
+namespace vtracer
+
+/// Maximum supported image width or height in pixels.
+pub const MAX_DIMENSION: u64 = 4096
+
+/// Maximum supported total pixel count (`width * height`).
+pub const MAX_PIXELS: u64 = 16777216
+
+/// Default SVG-to-millimeter factor (96 DPI: 25.4 / 96.0).
+pub const DEFAULT_SCALE_MM_PER_PX: f64 = 0.2645833333
+
+/// Tracing and export configuration for RGBA8 images.
+@derive(Copy)
+pub struct Config {
+    /// Maximum number of quantized colors in multi-color mode (`1..=256`).
+    pub max_colors: u64
+    /// When `true`, apply luminance binary thresholding instead of median-cut quantization.
+    pub use_threshold: bool
+    /// Foreground luminance cutoff (`0..=255`) used when `use_threshold` is `true`.
+    pub threshold: u8
+    /// Ramer-Douglas-Peucker simplification tolerance in pixels (`>= 0.0`).
+    pub simplify_epsilon: f64
+    /// When `true`, fit smooth cubic Bezier curves while preserving sharp corners.
+    pub smooth_curves: bool
+    /// Physical scale factor in millimeters per pixel for DXF export (`> 0.0`).
+    pub scale_mm_per_px: f64
+    /// Minimum connected component area in pixels; smaller regions are dropped.
+    pub min_area_px: u64
+}
+
+/// Returns the default multi-color tracing configuration.
+pub fn Config.default() -> Config {
+    Config {
+        max_colors: 16,
+        use_threshold: false,
+        threshold: 128,
+        simplify_epsilon: 0.75,
+        smooth_curves: true,
+        scale_mm_per_px: DEFAULT_SCALE_MM_PER_PX,
+        min_area_px: 4,
+    }
+}
+
+/// Returns a configuration for binary luminance thresholding (logos, signatures, laser cutting).
+pub fn Config.binary(threshold: u8) -> Config {
+    Config {
+        max_colors: 1,
+        use_threshold: true,
+        threshold: threshold,
+        simplify_epsilon: 0.5,
+        smooth_curves: true,
+        scale_mm_per_px: DEFAULT_SCALE_MM_PER_PX,
+        min_area_px: 1,
+    }
+}
+
+/// Returns a configuration for multi-color median-cut tracing.
+pub fn Config.color(max_colors: u64) -> Config {
+    Config {
+        max_colors: max_colors,
+        use_threshold: false,
+        threshold: 128,
+        simplify_epsilon: 0.5,
+        smooth_curves: true,
+        scale_mm_per_px: DEFAULT_SCALE_MM_PER_PX,
+        min_area_px: 1,
+    }
+}
+
+/// Validation or tracing failure returned by `vtracer` entry points.
+@derive(Copy, Eq, Show)
+pub enum TraceError {
+    /// Image width or height was zero.
+    ZeroDimensions,
+    /// `width * height` or `width * height * 4` overflowed `u64`.
+    DimensionOverflow,
+    /// Image exceeded `MAX_DIMENSION` or `MAX_PIXELS`.
+    ImageTooLarge,
+    /// Input RGBA8 buffer was shorter than `width * height * 4` bytes.
+    BufferTooShort,
+    /// `max_colors` was outside `1..=256`.
+    InvalidMaxColors,
+    /// `simplify_epsilon` was negative or non-finite.
+    InvalidEpsilon,
+    /// `scale_mm_per_px` was non-positive or non-finite.
+    InvalidScale,
+    /// Internal invariant failure (for example invalid UTF-8 output assembly).
+    InternalError,
+}
+
+/// Validates image dimensions, buffer length, and configuration.
+///
+/// Returns `width * height` (the total pixel count) when valid.
+pub fn validate_input(width: u64, height: u64, rgba_len: u64, cfg: Config) -> u64 fails { TraceError } {
+    if (width == 0 || height == 0) {
+        fail .ZeroDimensions
+    }
+    if (width > MAX_DIMENSION || height > MAX_DIMENSION) {
+        fail .ImageTooLarge
+    }
+    if (height > std.u64.MAX / width) {
+        fail .DimensionOverflow
+    }
+    let pixels: u64 = width * height
+    if (pixels > MAX_PIXELS) {
+        fail .ImageTooLarge
+    }
+    if (pixels > std.u64.MAX / 4) {
+        fail .DimensionOverflow
+    }
+    let required_bytes: u64 = pixels * 4
+    if (rgba_len < required_bytes) {
+        fail .BufferTooShort
+    }
+    if (cfg.max_colors == 0 || cfg.max_colors > 256) {
+        fail .InvalidMaxColors
+    }
+    if (!std.f64.is_finite(cfg.simplify_epsilon) || cfg.simplify_epsilon < 0.0) {
+        fail .InvalidEpsilon
+    }
+    if (!std.f64.is_finite(cfg.scale_mm_per_px) || cfg.scale_mm_per_px <= 0.0) {
+        fail .InvalidScale
+    }
+    pixels
+}

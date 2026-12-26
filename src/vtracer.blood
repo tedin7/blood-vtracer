@@ -1,0 +1,26 @@
+namespace vtracer
+
+/// Traces an RGBA8 pixel buffer into structured vector contours.
+pub fn trace_rgba(width: u64, height: u64, rgba: [u8], cfg: Config) -> VectorImage fails { TraceError } {
+    let pixel_count: u64 = validate_input(width, height, rgba.len(), cfg)?
+    let quant: QuantizedImage = if (cfg.use_threshold) {
+        quantize_binary(pixel_count, rgba, cfg.threshold)
+    } else {
+        quantize_median_cut(pixel_count, rgba, cfg.max_colors)
+    }
+    trace_quantized(width, height, quant, cfg)
+}
+
+/// Traces an RGBA8 pixel buffer and exports a standalone SVG document.
+pub fn trace_rgba_to_svg(width: u64, height: u64, rgba: [u8], cfg: Config) -> str fails { TraceError } {
+    let img: VectorImage = trace_rgba(width, height, rgba, cfg)?
+    let out: str = export_svg(img)?
+    out
+}
+
+/// Traces an RGBA8 pixel buffer and exports an ASCII DXF document in millimeters.
+pub fn trace_rgba_to_dxf(width: u64, height: u64, rgba: [u8], cfg: Config) -> str fails { TraceError } {
+    let img: VectorImage = trace_rgba(width, height, rgba, cfg)?
+    let out: str = export_dxf(img)?
+    out
+}

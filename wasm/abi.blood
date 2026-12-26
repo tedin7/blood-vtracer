@@ -1,0 +1,175 @@
+namespace wasm_vtracer
+
+extern service RtMem {
+    fn rt_alloc(size: std.ffi.CSize, align: std.ffi.CSize) -> std.ffi.MutPtr<u8> = "blood_alloc";
+    fn rt_free(ptr: std.ffi.MutPtr<u8>, size: std.ffi.CSize) = "blood_free";
+}
+
+/// Maps `vtracer.TraceError` to a stable negative ABI status code.
+priv fn err_code(err: vtracer.TraceError) -> i32 {
+    match err {
+        .ZeroDimensions => -1,
+        .DimensionOverflow => -2,
+        .ImageTooLarge => -3,
+        .BufferTooShort => -4,
+        .InvalidMaxColors => -5,
+        .InvalidEpsilon => -6,
+        .InvalidScale => -7,
+        .InternalError => -8,
+    }
+}
+
+/// Copies UTF-8 output into `out`, returning `0` on success or `1` when `out` is too small
+/// (writing the required byte length into `out_len` in both cases).
+priv fn copy_output(s: str, mut out: [u8], mut out_len: [u32]) -> i32 {
+    let needed: u64 = s.len()
+    if (needed > std.u32.MAX.to_u64()) {
+        if (!out_len.is_empty()) {
+            out_len[0] = 0
+        }
+        return -8
+    }
+    if (!out_len.is_empty()) {
+        out_len[0] = needed.to_u32()
+    }
+    if (out.len() < needed) {
+        return 1
+    }
+    for i in 0..needed {
+        out[i] = s.byte(i)
+    }
+    0
+}
+
+priv fn run_export(
+    rgba: [u8],
+    width: u32,
+    height: u32,
+    max_colors: u32,
+    threshold: i32,
+    simplify_epsilon: f64,
+    smooth_curves: u32,
+    scale_mm_per_px: f64,
+    min_area_px: u32,
+    mut out: [u8],
+    mut out_len: [u32],
+    as_dxf: bool,
+) -> i32 {
+    if (!out_len.is_empty()) {
+        out_len[0] = 0
+    }
+    if (threshold > 255) {
+        return -9
+    }
+    let use_thresh: bool = threshold >= 0
+    let thresh_u8: u8 = if (use_thresh) { threshold.to_u8() } else { 128 }
+    let cfg: vtracer.Config = vtracer.Config {
+        max_colors: max_colors.to_u64(),
+        use_threshold: use_thresh,
+        threshold: thresh_u8,
+        simplify_epsilon: simplify_epsilon,
+        smooth_curves: smooth_curves != 0,
+        scale_mm_per_px: scale_mm_per_px,
+        min_area_px: min_area_px.to_u64(),
+    }
+    let w: u64 = width.to_u64()
+    let h: u64 = height.to_u64()
+    let res: str = if (as_dxf) {
+        vtracer.trace_rgba_to_dxf(w, h, rgba, cfg) catch {
+            e => return err_code(e)
+        }
+    } else {
+        vtracer.trace_rgba_to_svg(w, h, rgba, cfg) catch {
+            e => return err_code(e)
+        }
+    }
+    copy_output(res, mut out, mut out_len)
+}
+
+/// Allocates `size` bytes aligned to 16 bytes in linear memory, returning null on zero size or failure.
+@export("alloc")
+pub fn alloc(size: u32) -> std.ffi.MutPtr<u8> needs { RtMem } {
+    if (size == 0) {
+        return std.ffi.MutPtr.null<u8>()
+    }
+    RtMem.rt_alloc(std.ffi.CSize.from_u64(size.to_u64()), std.ffi.CSize.from_u64(16))
+}
+
+/// Releases a buffer previously allocated by `alloc`.
+@export("dealloc")
+pub fn dealloc(ptr: std.ffi.MutPtr<u8>, size: u32) needs { RtMem } {
+    if (std.ffi.MutPtr.is_null(ptr) || size == 0) {
+        return
+    }
+    RtMem.rt_free(ptr, std.ffi.CSize.from_u64(size.to_u64()))
+}
+
+/// Traces RGBA8 pixels into UTF-8 SVG written into `out`.
+///
+/// Pass `threshold < 0` for multi-color median-cut quantization or `0..=255` for binary thresholding.
+/// Returns `0` on success, `1` if `out` is too small (with required byte length written to `out_len[0]`),
+/// or a negative error code on invalid input.
+@export("trace_rgba_to_svg")
+pub fn trace_rgba_to_svg(
+    rgba: [u8],
+    width: u32,
+    height: u32,
+    max_colors: u32,
+    threshold: i32,
+    simplify_epsilon: f64,
+    smooth_curves: u32,
+    scale_mm_per_px: f64,
+    min_area_px: u32,
+    mut out: [u8],
+    mut out_len: [u32],
+) -> i32 {
+    run_export(
+        rgba,
+        width,
+        height,
+        max_colors,
+        threshold,
+        simplify_epsilon,
+        smooth_curves,
+        scale_mm_per_px,
+        min_area_px,
+        mut out,
+        mut out_len,
+        false,
+    )
+}
+
+/// Traces RGBA8 pixels into ASCII DXF (millimeters) written into `out`.
+///
+/// Pass `threshold < 0` for multi-color median-cut quantization or `0..=255` for binary thresholding.
+/// Returns `0` on success, `1` if `out` is too small (with required byte length written to `out_len[0]`),
+/// or a negative error code on invalid input.
+@export("trace_rgba_to_dxf")
+pub fn trace_rgba_to_dxf(
+    rgba: [u8],
+    width: u32,
+    height: u32,
+    max_colors: u32,
+    threshold: i32,
+    simplify_epsilon: f64,
+    smooth_curves: u32,
+    scale_mm_per_px: f64,
+    min_area_px: u32,
+    mut out: [u8],
+    mut out_len: [u32],
+) -> i32 {
+    run_export(
+        rgba,
+        width,
+        height,
+        max_colors,
+        threshold,
+        simplify_epsilon,
+        smooth_curves,
+        scale_mm_per_px,
+        min_area_px,
+        mut out,
+        mut out_len,
+        true,
+    )
+}
