@@ -9,6 +9,12 @@ Pure-Blood raster-to-vector contour vectorizer exporting clean standalone **SVG*
 - **HashDoS-proof**: flat pixel/component/edge arrays replace hash maps throughout the pipeline.
 - **WebAssembly ABI**: sibling `wasm_vtracer` workspace member compiles to a standalone `wasm32-unknown-unknown` `cdylib`.
 
+## Installation
+
+```sh
+blood pkg add github:tedin7/blood-vtracer@v0.1.0
+```
+
 ## Pipeline
 
 1. **Input validation (`config.blood`)** — rejects zero dimensions, `u64` overflow, oversized images (`> 4096` per axis or `> 16,777,216` pixels), short RGBA8 buffers, `max_colors` outside `1..=256`, and negative/non-finite `simplify_epsilon` or non-positive/non-finite `scale_mm_per_px`.
