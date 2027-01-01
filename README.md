@@ -20,6 +20,15 @@
 
 Pure-Blood raster-to-vector contour vectorizer exporting clean standalone **SVG** and millimeter-scaled **ASCII DXF** (`LWPOLYLINE`).
 
+<p align="center">
+  <a href="https://tedin7.github.io/tratto/">
+    <picture>
+      <source srcset="site/demo.webp" type="image/webp">
+      <img src="site/headline.png" width="800" alt="tratto live demo preview">
+    </picture>
+  </a>
+</p>
+
 - **Zero runtime capabilities (`caps: []`)**: no filesystem, network, clock, process, random, or FFI access in `vtracer`.
 - **Zero `unsafe` code**: neither `src/` nor `wasm/` uses `std.Unsafe`.
 - **HashDoS-proof**: flat pixel/component/edge arrays replace hash maps throughout the pipeline.
