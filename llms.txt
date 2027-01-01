@@ -1,0 +1,37 @@
+# blood-vtracer
+
+> Pure-Blood raster-to-vector contour vectorizer exporting standalone SVG and millimeter-scaled ASCII DXF (plus WebAssembly cdylib).
+
+## Install
+
+- `blood pkg add github:tedin7/blood-vtracer@v0.1.0`
+- Repository: https://github.com/tedin7/blood-vtracer
+- Package name: `vtracer`
+- Capabilities: caps: [] (zero unsafe, zero FFI, HashDoS-proof flat arrays; optional wasm_vtracer cdylib)
+- Toolchain verified: Blood 0.0.28
+
+## What It Does
+
+- Pure-Blood pipeline from RGBA8 pixels to SVG and DXF with zero HashMaps (HashDoS-proof flat arrays).
+- Proper hole cutting (`fill-rule="evenodd"`) and sharp-corner preservation (bend angle `>= 60°`).
+- Bounded dimensions (`1..=4096` per axis, `<= 16 MP`), strict float/config validation, and standalone WASM `cdylib`.
+
+## Key API
+
+- `vtracer.trace_rgba_to_svg(width, height, rgba_slice, cfg)` — returns standalone SVG string.
+- `vtracer.trace_rgba_to_dxf(width, height, rgba_slice, cfg)` — returns AutoCAD R2000 mm-scaled ASCII DXF.
+- `vtracer.Config.default()` / `.binary(threshold)` / `.color(max_colors)`.
+- WASM exports: `trace_rgba_to_svg`, `trace_rgba_to_dxf`, `alloc`, `dealloc`.
+
+## Verification
+
+- `blood check --all-errors`, `blood lint`, `BLOOD_NO_VERDICT_CACHE=1 blood test`
+
+## Docs & Onboarding
+
+- [README](README.md): Overview, examples, and limits
+- [JOIN.md](JOIN.md): One-line coding-agent prompt and contributor quickstart
+- [docs/ROADMAP.md](docs/ROADMAP.md): Current capabilities and planned expansion
+- [CONTRIBUTING.md](CONTRIBUTING.md): Project layout, local checks, and PR checklist
+- [Issues](https://github.com/tedin7/blood-vtracer/issues): Scoped `good first issue` and `help wanted` tasks
+- [Discussions](https://github.com/tedin7/blood-vtracer/discussions): Design ideas and questions

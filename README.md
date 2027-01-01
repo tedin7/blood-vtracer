@@ -2,6 +2,8 @@
 
 [![BloodPkg](https://bloodpkg.org/badge/tedin7/blood-vtracer.svg)](https://bloodpkg.org/pkg/tedin7/blood-vtracer/)
 
+[![CI](https://github.com/tedin7/blood-vtracer/actions/workflows/ci.yml/badge.svg)](https://github.com/tedin7/blood-vtracer/actions/workflows/ci.yml) &nbsp; [Roadmap](docs/ROADMAP.md) · [Join with an agent](JOIN.md) · [Contributing](CONTRIBUTING.md) · [llms.txt](llms.txt)
+
 Pure-Blood raster-to-vector contour vectorizer exporting clean standalone **SVG** and millimeter-scaled **ASCII DXF** (`LWPOLYLINE`).
 
 - **Zero runtime capabilities (`caps: []`)**: no filesystem, network, clock, process, random, or FFI access in `vtracer`.
