@@ -1,11 +1,11 @@
-# blood-vtracer
+# tratto
 
 > Pure-Blood raster-to-vector contour vectorizer exporting standalone SVG and millimeter-scaled ASCII DXF (plus WebAssembly cdylib).
 
 ## Install
 
-- `blood pkg add github:tedin7/blood-vtracer@v0.1.0`
-- Repository: https://github.com/tedin7/blood-vtracer
+- `blood pkg add github:tedin7/tratto@v0.1.0`
+- Repository: https://github.com/tedin7/tratto
 - Package name: `vtracer`
 - Capabilities: caps: [] (zero unsafe, zero FFI, HashDoS-proof flat arrays; optional wasm_vtracer cdylib)
 - Toolchain verified: Blood 0.0.28
@@ -33,5 +33,5 @@
 - [JOIN.md](JOIN.md): One-line coding-agent prompt and contributor quickstart
 - [docs/ROADMAP.md](docs/ROADMAP.md): Current capabilities and planned expansion
 - [CONTRIBUTING.md](CONTRIBUTING.md): Project layout, local checks, and PR checklist
-- [Issues](https://github.com/tedin7/blood-vtracer/issues): Scoped `good first issue` and `help wanted` tasks
-- [Discussions](https://github.com/tedin7/blood-vtracer/discussions): Design ideas and questions
+- [Issues](https://github.com/tedin7/tratto/issues): Scoped `good first issue` and `help wanted` tasks
+- [Discussions](https://github.com/tedin7/tratto/discussions): Design ideas and questions

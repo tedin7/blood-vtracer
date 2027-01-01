@@ -1,8 +1,8 @@
-# blood-vtracer
+# tratto
 
-[![BloodPkg](https://bloodpkg.org/badge/tedin7/blood-vtracer.svg)](https://bloodpkg.org/pkg/tedin7/blood-vtracer/)
+[![BloodPkg](https://bloodpkg.org/badge/tedin7/tratto.svg)](https://bloodpkg.org/pkg/tedin7/tratto/)
 
-[![CI](https://github.com/tedin7/blood-vtracer/actions/workflows/ci.yml/badge.svg)](https://github.com/tedin7/blood-vtracer/actions/workflows/ci.yml) &nbsp; [Roadmap](docs/ROADMAP.md) · [Join with an agent](JOIN.md) · [Contributing](CONTRIBUTING.md) · [llms.txt](llms.txt)
+[![CI](https://github.com/tedin7/tratto/actions/workflows/ci.yml/badge.svg)](https://github.com/tedin7/tratto/actions/workflows/ci.yml) &nbsp; [Roadmap](docs/ROADMAP.md) · [Join with an agent](JOIN.md) · [Contributing](CONTRIBUTING.md) · [llms.txt](llms.txt)
 
 Pure-Blood raster-to-vector contour vectorizer exporting clean standalone **SVG** and millimeter-scaled **ASCII DXF** (`LWPOLYLINE`).
 
@@ -14,7 +14,7 @@ Pure-Blood raster-to-vector contour vectorizer exporting clean standalone **SVG*
 ## Installation
 
 ```sh
-blood pkg add github:tedin7/blood-vtracer@v0.1.0
+blood pkg add github:tedin7/tratto@v0.1.0
 ```
 
 ## Pipeline

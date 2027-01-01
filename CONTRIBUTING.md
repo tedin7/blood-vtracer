@@ -1,6 +1,6 @@
-# Contributing to `blood-vtracer`
+# Contributing to `tratto`
 
-Thanks for contributing to `blood-vtracer`! Contributions from both humans and coding agents are welcome. For a fast agent-ready prompt, see [`JOIN.md`](JOIN.md).
+Thanks for contributing to `tratto`! Contributions from both humans and coding agents are welcome. For a fast agent-ready prompt, see [`JOIN.md`](JOIN.md).
 
 ## Requirements
 
