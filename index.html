@@ -1,0 +1,383 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>tratto — Vector Drafting Table &amp; Bezier Atelier (SVG / DXF)</title>
+  <meta name="description" content="Pure-Blood raster-to-vector contour vectorizer exporting clean standalone SVG and millimeter-scaled ASCII DXF (LWPOLYLINE) with caps: [].">
+  <meta property="og:title" content="tratto — Vector Drafting Table &amp; Bezier Atelier">
+  <meta property="og:description" content="Median-cut quantization, 4-connected BFS tracing, iterative RDP simplification, and Catmull-Rom cubic Bezier SVG &amp; DXF export in pure Blood.">
+  <meta property="og:type" content="website">
+  <meta property="og:url" content="https://tedin7.github.io/tratto/">
+  <meta property="og:image" content="https://tedin7.github.io/tratto/site/share.png">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="tratto — Pure-Blood Raster to SVG &amp; DXF Vectorizer">
+  <meta name="twitter:description" content="Zero unsafe, HashDoS-proof contour tracing with cubic Bezier fitting and WASM cdylib.">
+  <meta name="twitter:image" content="https://tedin7.github.io/tratto/site/share.png">
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%23f6f2ea'/%3E%3Cpath d='M6 25 C8 8, 22 6, 26 23' fill='none' stroke='%232563eb' stroke-width='3'/%3E%3Cline x1='6' y1='25' x2='10' y2='10' stroke='%23ea580c' stroke-width='2'/%3E%3Ccircle cx='10' cy='10' r='2.5' fill='%23ea580c'/%3E%3Ccircle cx='6' cy='25' r='2.5' fill='%231c2430'/%3E%3Ccircle cx='26' cy='23' r='2.5' fill='%231c2430'/%3E%3C/svg%3E">
+  <style>
+    :root {
+      --bg: #f6f2ea;
+      --paper: #fcfaf5;
+      --ink: #1c2430;
+      --muted: #4b5563;
+      --grid: #e4ddd0;
+      --blue: #1d4ed8;
+      --blue-bright: #2563eb;
+      --orange: #c2410c;
+      --orange-dot: #ea580c;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      --serif: Georgia, "Palatino Linotype", "Book Antiqua", serif;
+      --sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0; color: var(--ink); font-family: var(--sans); font-size: 16px; line-height: 1.55;
+      background-color: var(--bg);
+      background-image: linear-gradient(var(--grid) 1px, transparent 1px), linear-gradient(90deg, var(--grid) 1px, transparent 1px);
+      background-size: 28px 28px;
+      font-variant-numeric: tabular-nums;
+    }
+    .stripe { height: 6px; background: linear-gradient(90deg, var(--blue-bright) 0 70%, var(--orange-dot) 70% 100%); }
+    .wrap { max-width: 1080px; margin: 0 auto; padding: 24px 20px 64px; }
+    nav {
+      display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px;
+      padding-bottom: 16px; border-bottom: 2px solid var(--ink); margin-bottom: 32px;
+      font-family: var(--mono); font-size: 13px;
+    }
+    nav a { color: var(--ink); text-decoration: none; margin-left: 16px; font-weight: 700; }
+    nav a:hover { color: var(--blue); }
+    .hero { display: grid; grid-template-columns: 1.05fr 1fr; gap: 28px; align-items: center; }
+    .kicker { font-family: var(--mono); font-size: 12px; font-weight: 700; color: var(--blue); letter-spacing: 0.06em; text-transform: uppercase; }
+    h1 { font-family: var(--serif); font-size: clamp(3rem, 6vw, 4.7rem); line-height: 0.98; margin: 8px 0 14px; font-weight: 700; }
+    .lead { color: var(--muted); font-size: 1.08rem; margin: 0 0 20px; }
+    .cmd {
+      display: flex; align-items: center; justify-content: space-between; gap: 10px;
+      background: var(--paper); border: 2px solid var(--ink); padding: 10px 14px;
+      font-family: var(--mono); font-size: 13.5px; overflow-x: auto; margin-bottom: 14px;
+    }
+    .cmd code { white-space: nowrap; }
+    button {
+      font-family: var(--mono); font-size: 12.5px; font-weight: 700; cursor: pointer;
+      padding: 8px 14px; background: var(--blue); color: #f8fafc; border: 2px solid var(--blue);
+    }
+    button:hover { background: var(--ink); border-color: var(--ink); }
+    button.alt { background: var(--paper); color: var(--ink); border-color: var(--ink); }
+    button.alt:hover { background: #e8e1d3; }
+    button.alt.active { background: var(--orange); border-color: var(--orange); color: #fff7ed; }
+    .board {
+      background: var(--paper); border: 2px solid var(--ink); padding: 10px; position: relative;
+      box-shadow: 0 10px 28px rgba(28,36,48,0.08);
+    }
+    .board video { width: 100%; height: auto; display: block; border: 1px solid var(--grid); }
+    .board-meta { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-top: 8px; font-family: var(--mono); font-size: 12px; color: var(--muted); }
+    section { margin-top: 48px; }
+    h2 { font-family: var(--serif); font-size: 1.85rem; margin: 0 0 14px; border-bottom: 2px solid var(--blue); padding-bottom: 6px; display: inline-block; }
+    .atelier { background: var(--paper); border: 2px solid var(--ink); padding: 20px; }
+    .controls { display: grid; grid-template-columns: repeat(auto-fit, minmax(185px, 1fr)); gap: 16px; margin-bottom: 16px; align-items: center; }
+    label { display: block; font-family: var(--mono); font-size: 12px; font-weight: 700; margin-bottom: 6px; color: var(--ink); }
+    input[type="range"] { width: 100%; accent-color: var(--blue-bright); }
+    .presets { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
+    .canvas-grid { display: grid; grid-template-columns: 1.2fr 1fr; gap: 16px; align-items: stretch; }
+    canvas { width: 100%; height: auto; display: block; background: #fbf8f1; border: 2px solid var(--ink); }
+    .svg-out {
+      background: #1c2430; color: #e2e8f0; padding: 14px; font-family: var(--mono); font-size: 12px;
+      line-height: 1.45; overflow: auto; max-height: 300px; border: 2px solid var(--ink); white-space: pre-wrap; word-break: break-all;
+    }
+    .legend { font-family: var(--mono); font-size: 12px; color: var(--muted); margin-top: 10px; }
+    .legend span.b { color: var(--blue); font-weight: 700; }
+    .legend span.o { color: var(--orange); font-weight: 700; }
+    table { width: 100%; border-collapse: collapse; background: var(--paper); border: 2px solid var(--ink); }
+    th, td { text-align: left; padding: 12px 14px; border-bottom: 1px solid var(--grid); font-size: 15px; vertical-align: top; }
+    th { background: var(--ink); color: #f6f2ea; font-family: var(--mono); font-size: 12px; text-transform: uppercase; }
+    td code { font-family: var(--mono); font-size: 13px; background: #ece6d9; padding: 2px 5px; }
+    .issues { display: grid; gap: 10px; }
+    .issue {
+      background: var(--paper); border: 2px solid var(--grid); padding: 14px 16px;
+      display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px;
+    }
+    .issue a { font-weight: 700; color: var(--ink); text-decoration: none; }
+    .issue a:hover { color: var(--blue); text-decoration: underline; }
+    .issue-sub { font-family: var(--mono); font-size: 12px; color: var(--muted); margin-top: 3px; }
+    footer {
+      margin-top: 52px; padding-top: 18px; border-top: 2px solid var(--ink);
+      font-family: var(--mono); font-size: 12.5px; color: var(--muted);
+      display: flex; flex-wrap: wrap; justify-content: space-between; gap: 10px;
+    }
+    footer a { color: var(--ink); }
+    @media (max-width: 820px) {
+      .hero, .canvas-grid { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <div class="stripe"></div>
+  <div class="wrap">
+    <nav>
+      <strong>TRATTO // BEZIER ATELIER</strong>
+      <div>
+        <a href="#atelier">Atelier</a>
+        <a href="#api">API</a>
+        <a href="#agent">Agent</a>
+        <a href="https://github.com/tedin7/tratto">GitHub</a>
+      </div>
+    </nav>
+
+    <div class="hero">
+      <div>
+        <div class="kicker">Pure-Blood · caps: [] · Zero Unsafe · HashDoS-Proof</div>
+        <h1>tratto</h1>
+        <p class="lead">Raster-to-vector contour vectorizer exporting crisp standalone <strong>SVG</strong> (<code>fill-rule="evenodd"</code>) and millimeter-scaled <strong>AutoCAD R2000 DXF</strong> (<code>LWPOLYLINE</code>).</p>
+        <div class="cmd">
+          <code id="install-cmd">blood pkg add github:tedin7/tratto@v0.1.0</code>
+          <button type="button" data-copy="#install-cmd">Copy</button>
+        </div>
+        <div class="cmd" style="margin-bottom:0;">
+          <code id="skill-cmd">npx skills add tedin7/tratto</code>
+          <button type="button" class="alt" data-copy="#skill-cmd">Copy skill</button>
+        </div>
+      </div>
+      <div class="board">
+        <video id="demo-video" autoplay loop muted playsinline preload="metadata" poster="site/share.png" aria-label="Animated pixel grid to median-cut quantization to RDP contour to cubic Bezier vectorization">
+          <source src="site/demo.mp4" type="video/mp4">
+        </video>
+        <div class="board-meta">
+          <span>Pixels → Median-Cut → RDP → Bezier SVG/DXF</span>
+          <button type="button" class="alt" id="toggle-video">Pause</button>
+        </div>
+      </div>
+    </div>
+
+    <section id="atelier">
+      <h2>Polygon-to-Bezier Smoothing Demo</h2>
+      <div class="atelier">
+        <div class="presets">
+          <button type="button" class="alt active" data-shape="leaf">Leaf</button>
+          <button type="button" class="alt" data-shape="star">Star</button>
+          <button type="button" class="alt" data-shape="bracket">Bracket</button>
+          <button type="button" class="alt" data-shape="blob">Contour</button>
+        </div>
+        <div class="controls">
+          <div>
+            <label for="eps">Simplify ε (RDP): <span id="eps-val">2.0 px</span></label>
+            <input id="eps" type="range" min="0" max="22" step="0.5" value="2">
+          </div>
+          <div>
+            <label for="ang">Corner threshold: <span id="ang-val">60°</span></label>
+            <input id="ang" type="range" min="15" max="140" step="5" value="60">
+          </div>
+          <div>
+            <label><input id="smooth" type="checkbox" checked> smooth_curves (Catmull-Rom C)</label>
+            <label style="margin-top:6px;"><input id="handles" type="checkbox" checked> Show orange Bezier handles</label>
+          </div>
+        </div>
+        <div class="canvas-grid">
+          <canvas id="bezier-canvas" width="520" height="310"></canvas>
+          <div class="svg-out" id="svg-preview" aria-live="polite"></div>
+        </div>
+        <div class="legend" id="stats-line">
+          <span class="b">Blue stroke:</span> fitted output &nbsp;·&nbsp; <span class="o">Orange handles:</span> cubic tangent controls &nbsp;·&nbsp; Dashed ink: raw input polygon
+        </div>
+      </div>
+    </section>
+
+    <section id="api">
+      <h2>You Need | You Write</h2>
+      <table>
+        <thead><tr><th>You need</th><th>You write</th></tr></thead>
+        <tbody>
+          <tr><td>Multi-color median-cut RGBA8 → SVG</td><td><code>vtracer.trace_rgba_to_svg(w, h, rgba, vtracer.Config.color(8))?</code></td></tr>
+          <tr><td>Binary luminance threshold → DXF (mm)</td><td><code>vtracer.trace_rgba_to_dxf(w, h, rgba, vtracer.Config.binary(128))?</code></td></tr>
+          <tr><td>Raw `VectorImage` with contours &amp; holes</td><td><code>vtracer.trace_rgba(w, h, rgba, vtracer.Config.default())?</code></td></tr>
+          <tr><td>Iterative stack-safe RDP simplification</td><td><code>vtracer.simplify_closed_rdp(pts, 0.75)</code></td></tr>
+          <tr><td>Catmull-Rom cubic Bezier loop fitting</td><td><code>vtracer.fit_cubic_loop(pts, 0.5)</code></td></tr>
+          <tr><td>Export standalone SVG / AC1015 DXF</td><td><code>vtracer.export_svg(img)?</code> / <code>vtracer.export_dxf(img)?</code></td></tr>
+        </tbody>
+      </table>
+    </section>
+
+    <section id="agent">
+      <h2>Send Your Agent</h2>
+      <p style="color:var(--muted);margin-top:0;">Open issues ready for a clean, scoped pull request.</p>
+      <div id="issues-list" class="issues"></div>
+    </section>
+
+    <footer>
+      <span>tratto (`vtracer`) · MIT License · Independent Blood package</span>
+      <span>
+        <a href="https://bloodpkg.org/pkg/tedin7/tratto/">BloodPkg</a> ·
+        <a href="https://github.com/tedin7/tratto/blob/main/docs/ROADMAP.md">Roadmap</a> ·
+        <a href="https://github.com/tedin7/tratto/blob/main/JOIN.md">JOIN.md</a> ·
+        <a href="https://github.com/tedin7/tratto/blob/main/SECURITY.md">Security</a>
+      </span>
+    </footer>
+  </div>
+
+  <script>
+  (function(){
+    document.addEventListener("click", function(e){
+      var b = e.target.closest("[data-copy]");
+      if (!b) return;
+      var el = document.querySelector(b.getAttribute("data-copy"));
+      if (el && navigator.clipboard) navigator.clipboard.writeText(el.textContent).catch(function(){});
+      var o = b.textContent; b.textContent = "Copied!"; setTimeout(function(){ b.textContent = o; }, 1300);
+    });
+    var vid = document.getElementById("demo-video"), tb = document.getElementById("toggle-video");
+    if (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      vid.pause(); vid.removeAttribute("autoplay"); tb.textContent = "Play";
+    }
+    tb.addEventListener("click", function(){
+      if (vid.paused){ vid.play(); tb.textContent = "Pause"; } else { vid.pause(); tb.textContent = "Play"; }
+    });
+
+    // Polygon-to-Bezier Atelier
+    var SHAPES = {
+      leaf: [[95,215],[105,165],[130,115],[175,78],[235,54],[300,52],[360,68],[410,104],[432,155],[415,205],[370,242],[305,260],[230,262],[160,250],[118,238]],
+      star: [[260,34],[292,110],[380,112],[312,165],[338,248],[260,198],[182,248],[208,165],[140,112],[228,110]],
+      bracket: [[90,255],[90,65],[225,65],[235,65],[235,148],[415,148],[425,158],[425,255],[340,255],[260,255],[170,255]],
+      blob: [[110,180],[122,126],[155,88],[202,72],[242,96],[286,62],[344,58],[395,88],[420,138],[404,198],[362,238],[308,248],[260,224],[210,254],[150,244],[120,218]]
+    };
+    var currentShape = "leaf";
+    var cv = document.getElementById("bezier-canvas"), ctx = cv.getContext("2d");
+    var epsEl = document.getElementById("eps"), angEl = document.getElementById("ang");
+    var smEl = document.getElementById("smooth"), hdEl = document.getElementById("handles");
+    var epsVal = document.getElementById("eps-val"), angVal = document.getElementById("ang-val");
+    var svgPrev = document.getElementById("svg-preview"), stats = document.getElementById("stats-line");
+
+    function perpDist(p, a, b){
+      var dx = b[0]-a[0], dy = b[1]-a[1], l2 = dx*dx+dy*dy;
+      if (!l2) return Math.hypot(p[0]-a[0], p[1]-a[1]);
+      var t = Math.max(0, Math.min(1, ((p[0]-a[0])*dx + (p[1]-a[1])*dy)/l2));
+      return Math.hypot(p[0]-(a[0]+t*dx), p[1]-(a[1]+t*dy));
+    }
+    function rdpOpen(pts, eps){
+      if (pts.length <= 2) return pts.slice();
+      var maxD = 0, idx = 0;
+      for (var i=1;i<pts.length-1;i++){
+        var d = perpDist(pts[i], pts[0], pts[pts.length-1]);
+        if (d > maxD){ maxD = d; idx = i; }
+      }
+      if (maxD > eps){
+        var left = rdpOpen(pts.slice(0, idx+1), eps);
+        var right = rdpOpen(pts.slice(idx), eps);
+        return left.slice(0,-1).concat(right);
+      }
+      return [pts[0], pts[pts.length-1]];
+    }
+    function rdpClosed(pts, eps){
+      if (eps <= 0 || pts.length <= 4) return pts.slice();
+      var far = 1, maxD = -1;
+      for (var i=1;i<pts.length;i++){
+        var d = Math.hypot(pts[i][0]-pts[0][0], pts[i][1]-pts[0][1]);
+        if (d > maxD){ maxD = d; far = i; }
+      }
+      var a = rdpOpen(pts.slice(0, far+1), eps);
+      var b = rdpOpen(pts.slice(far).concat([pts[0]]), eps);
+      var out = a.slice(0,-1).concat(b.slice(0,-1));
+      return out.length >= 3 ? out : pts.slice(0,3);
+    }
+    function bendCos(prev, cur, next){
+      var v1x = cur[0]-prev[0], v1y = cur[1]-prev[1];
+      var v2x = next[0]-cur[0], v2y = next[1]-cur[1];
+      var m1 = Math.hypot(v1x,v1y), m2 = Math.hypot(v2x,v2y);
+      if (m1 < 1e-6 || m2 < 1e-6) return -1;
+      return (v1x*v2x + v1y*v2y)/(m1*m2);
+    }
+    function draw(){
+      var raw = SHAPES[currentShape];
+      var eps = parseFloat(epsEl.value), deg = parseFloat(angEl.value);
+      var cosThresh = Math.cos(deg * Math.PI / 180);
+      epsVal.textContent = eps.toFixed(1) + " px";
+      angVal.textContent = deg + "°";
+      var pts = rdpClosed(raw, eps);
+
+      ctx.clearRect(0, 0, cv.width, cv.height);
+      // Grid
+      ctx.strokeStyle = "#e6dfd2"; ctx.lineWidth = 1;
+      for (var x=0;x<cv.width;x+=26){ ctx.beginPath(); ctx.moveTo(x,0); ctx.lineTo(x,cv.height); ctx.stroke(); }
+      for (var y=0;y<cv.height;y+=26){ ctx.beginPath(); ctx.moveTo(0,y); ctx.lineTo(cv.width,y); ctx.stroke(); }
+
+      // Raw dashed outline
+      ctx.save(); ctx.setLineDash([5,5]); ctx.strokeStyle = "#94a3b8"; ctx.lineWidth = 1.5;
+      ctx.beginPath(); raw.forEach(function(p,i){ i?ctx.lineTo(p[0],p[1]):ctx.moveTo(p[0],p[1]); }); ctx.closePath(); ctx.stroke(); ctx.restore();
+
+      // Fitted path
+      var n = pts.length, pathD = "M " + pts[0][0].toFixed(1) + " " + pts[0][1].toFixed(1);
+      var handles = [], corners = 0, curves = 0;
+      ctx.beginPath(); ctx.moveTo(pts[0][0], pts[0][1]);
+      for (var i=0;i<n;i++){
+        var p0 = pts[(i-1+n)%n], p1 = pts[i], p2 = pts[(i+1)%n], p3 = pts[(i+2)%n];
+        var sharp1 = bendCos(p0, p1, p2) < cosThresh;
+        var sharp2 = bendCos(p1, p2, p3) < cosThresh;
+        if (!smEl.checked || (sharp1 && sharp2)){
+          ctx.lineTo(p2[0], p2[1]);
+          pathD += "\n  L " + p2[0].toFixed(1) + " " + p2[1].toFixed(1);
+          corners++;
+        } else {
+          var c1 = [p1[0] + (p2[0]-p0[0])/6, p1[1] + (p2[1]-p0[1])/6];
+          var c2 = [p2[0] - (p3[0]-p1[0])/6, p2[1] - (p3[1]-p1[1])/6];
+          if (sharp1) c1 = [p1[0]+(p2[0]-p1[0])/3, p1[1]+(p2[1]-p1[1])/3];
+          if (sharp2) c2 = [p2[0]-(p2[0]-p1[0])/3, p2[1]-(p2[1]-p1[1])/3];
+          ctx.bezierCurveTo(c1[0], c1[1], c2[0], c2[1], p2[0], p2[1]);
+          pathD += "\n  C " + c1[0].toFixed(1) + " " + c1[1].toFixed(1) + ", " + c2[0].toFixed(1) + " " + c2[1].toFixed(1) + ", " + p2[0].toFixed(1) + " " + p2[1].toFixed(1);
+          handles.push([p1, c1], [p2, c2]);
+          curves++;
+        }
+      }
+      ctx.closePath();
+      ctx.fillStyle = "rgba(37,99,235,0.14)"; ctx.fill();
+      ctx.strokeStyle = "#1d4ed8"; ctx.lineWidth = 3; ctx.stroke();
+
+      if (hdEl.checked && smEl.checked){
+        ctx.strokeStyle = "#ea580c"; ctx.fillStyle = "#ea580c"; ctx.lineWidth = 1.5;
+        handles.forEach(function(h){
+          ctx.beginPath(); ctx.moveTo(h[0][0], h[0][1]); ctx.lineTo(h[1][0], h[1][1]); ctx.stroke();
+          ctx.beginPath(); ctx.arc(h[1][0], h[1][1], 3.5, 0, Math.PI*2); ctx.fill();
+        });
+      }
+      pts.forEach(function(p){
+        ctx.fillStyle = "#fcfaf5"; ctx.strokeStyle = "#1c2430"; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.arc(p[0], p[1], 4.5, 0, Math.PI*2); ctx.fill(); ctx.stroke();
+      });
+
+      svgPrev.textContent = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 520 310">\n  <path fill="#2563eb" fill-rule="evenodd" d="\n  ' + pathD + ' Z"/>\n</svg>';
+      stats.innerHTML = '<span class="b">' + raw.length + ' raw → ' + n + ' RDP pts</span> &nbsp;·&nbsp; ' + curves + ' cubic C · ' + corners + ' sharp L &nbsp;·&nbsp; <span class="o">corner cos &lt; ' + cosThresh.toFixed(2) + '</span>';
+    }
+    document.querySelectorAll("[data-shape]").forEach(function(btn){
+      btn.addEventListener("click", function(){
+        document.querySelectorAll("[data-shape]").forEach(function(x){ x.classList.remove("active"); });
+        btn.classList.add("active"); currentShape = btn.getAttribute("data-shape"); draw();
+      });
+    });
+    [epsEl, angEl, smEl, hdEl].forEach(function(el){ el.addEventListener("input", draw); el.addEventListener("change", draw); });
+    draw();
+
+    // Issues
+    var fallback = [
+      { number: 4, title: "Verify wasm_vtracer build and add optional CI check for wasm32-unknown-unknown target", html_url: "https://github.com/tedin7/tratto/issues/4" },
+      { number: 3, title: "Add SVG/DXF golden tests for diagonal checkerboard, concentric rings, and transparent margins", html_url: "https://github.com/tedin7/tratto/issues/3" },
+      { number: 2, title: "Expose configurable SVG decimal precision and corner-angle threshold in Config", html_url: "https://github.com/tedin7/tratto/issues/2" }
+    ];
+    function esc(s){ return s.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;"); }
+    function paint(list){
+      var box = document.getElementById("issues-list"); box.innerHTML = "";
+      list.forEach(function(it){
+        var prompt = "Clone https://github.com/tedin7/tratto and read JOIN.md, AGENTS.md, and docs/ROADMAP.md. Implement issue #" + it.number + ": \"" + it.title + "\". Keep src/ caps: [], zero unsafe, run blood check && blood test --release vtracer && blood lint, and open a PR.";
+        var d = document.createElement("div"); d.className = "issue";
+        d.innerHTML = '<div><a href="' + it.html_url + '" target="_blank" rel="noopener">#' + it.number + ' ' + esc(it.title) + '</a><div class="issue-sub">github.com/tedin7/tratto · open issue</div></div>';
+        var b = document.createElement("button"); b.type = "button"; b.className = "alt"; b.textContent = "Copy agent prompt";
+        b.addEventListener("click", function(){
+          if (navigator.clipboard) navigator.clipboard.writeText(prompt).catch(function(){});
+          b.textContent = "Copied!"; setTimeout(function(){ b.textContent = "Copy agent prompt"; }, 1300);
+        });
+        d.appendChild(b); box.appendChild(d);
+      });
+    }
+    paint(fallback);
+    fetch("https://api.github.com/repos/tedin7/tratto/issues?state=open&per_page=10")
+      .then(function(r){ return r.ok ? r.json() : null; })
+      .then(function(d){ if (Array.isArray(d)) { var r = d.filter(function(x){ return !x.pull_request; }); if (r.length) paint(r); } }).catch(function(){});
+  })();
+  </script>
+</body>
+</html>

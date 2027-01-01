@@ -1,8 +1,22 @@
-# tratto
+<p align="center">
+  <a href="https://tedin7.github.io/tratto/">
+    <img src="site/headline.png" alt="tratto — Vector Drafting Table &amp; Bezier Atelier" width="838">
+  </a>
+</p>
 
-[![BloodPkg](https://bloodpkg.org/badge/tedin7/tratto.svg)](https://bloodpkg.org/pkg/tedin7/tratto/)
+<p align="center">
+  <a href="https://github.com/tedin7/tratto/actions/workflows/ci.yml"><img src="https://github.com/tedin7/tratto/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+  <a href="https://bloodpkg.org/pkg/tedin7/tratto/"><img src="https://bloodpkg.org/badge/tedin7/tratto.svg" alt="BloodPkg"></a>
+</p>
 
-[![CI](https://github.com/tedin7/tratto/actions/workflows/ci.yml/badge.svg)](https://github.com/tedin7/tratto/actions/workflows/ci.yml) &nbsp; [Roadmap](docs/ROADMAP.md) · [Join with an agent](JOIN.md) · [Contributing](CONTRIBUTING.md) · [llms.txt](llms.txt)
+<p align="center">
+  <a href="https://tedin7.github.io/tratto/"><strong>Live Bezier Atelier</strong></a> ·
+  <a href="docs/ROADMAP.md">Roadmap</a> ·
+  <a href="JOIN.md">Join with an agent</a> ·
+  <a href="CONTRIBUTING.md">Contributing</a> ·
+  <a href="SECURITY.md">Security</a> ·
+  <a href="llms.txt">llms.txt</a>
+</p>
 
 Pure-Blood raster-to-vector contour vectorizer exporting clean standalone **SVG** and millimeter-scaled **ASCII DXF** (`LWPOLYLINE`).
 
@@ -11,11 +25,28 @@ Pure-Blood raster-to-vector contour vectorizer exporting clean standalone **SVG*
 - **HashDoS-proof**: flat pixel/component/edge arrays replace hash maps throughout the pipeline.
 - **WebAssembly ABI**: sibling `wasm_vtracer` workspace member compiles to a standalone `wasm32-unknown-unknown` `cdylib`.
 
-## Installation
+## Install
 
 ```sh
 blood pkg add github:tedin7/tratto@v0.1.0
 ```
+
+Agent skill:
+
+```sh
+npx skills add tedin7/tratto
+```
+
+## You need | You write
+
+| You need | You write |
+| --- | --- |
+| Multi-color median-cut RGBA8 → SVG | `vtracer.trace_rgba_to_svg(w, h, rgba, vtracer.Config.color(8))?` |
+| Binary luminance threshold → DXF (mm) | `vtracer.trace_rgba_to_dxf(w, h, rgba, vtracer.Config.binary(128))?` |
+| Raw `VectorImage` contours & holes | `vtracer.trace_rgba(w, h, rgba, vtracer.Config.default())?` |
+| Iterative stack-safe RDP simplification | `vtracer.simplify_closed_rdp(pts, 0.75)` |
+| Catmull-Rom cubic Bezier fitting | `vtracer.fit_cubic_loop(pts, 0.5)` |
+| Standalone SVG / AC1015 DXF export | `vtracer.export_svg(img)?` / `vtracer.export_dxf(img)?` |
 
 ## Pipeline
 
@@ -48,8 +79,6 @@ blood pkg add github:tedin7/tratto@v0.1.0
 | `min_area_px` | `>= 0` (pixels) |
 
 ## Blood API
-
-Add the package via `package.blood` (after tagging/publishing, or as a workspace/path dependency):
 
 ```blood
 let cfg: vtracer.Config = vtracer.Config {
@@ -91,6 +120,14 @@ Return values:
 - Negative status codes (`-1`..`-9`): invalid dimensions, overflow, oversized image, short input buffer, invalid config, invalid threshold (`> 255`), or internal error.
 
 Note: call `__wasm_call_ctors()` once after instantiation if the module exports it, and refresh typed-array views over `memory.buffer` whenever linear memory grows.
+
+## Help build it
+
+```text
+Clone https://github.com/tedin7/tratto and read JOIN.md, AGENTS.md, and docs/ROADMAP.md.
+Pick an open issue on GitHub, keep src/ caps: [] and zero unsafe,
+verify with blood check && blood test --release vtracer && blood lint, and open a PR.
+```
 
 ## Development & Tests
 
